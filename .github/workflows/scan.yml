@@ -28,7 +28,6 @@ jobs:
       - name: Scan and send alerts
         run: node scan.mjs ${{ inputs.test && '--test' || '' }}
         env:
-        CHAINS: solana,base
           # Easiest setup: replace PUT-YOUR-TOPIC-HERE with your ntfy topic name (or add an NTFY_TOPIC secret).
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC || 'coins-xuugfhi58guidi' }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
