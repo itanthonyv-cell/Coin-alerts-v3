@@ -8,14 +8,16 @@ const env = process.env;
 const TOKEN = env.TELEGRAM_BOT_TOKEN;
 const CHAT = env.TELEGRAM_CHAT_ID;
 const NTFY = (env.NTFY_TOPIC || '').trim();   // simplest option: free ntfy app, no bot or token needed
-const CHAINS = (env.CHAINS || 'solana').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+const CHAINS = (env.CHAINS || 'solana,base,bsc,ethereum,monad,robinhood,arc,elysium').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
 const MIN_LIQ = +(env.MIN_LIQ || 10000);
 const MIN_VOL = +(env.MIN_VOL || 20000);
 const MIN_TXNS = +(env.MIN_TXNS || 20);
 const MIN_SCORE = +(env.MIN_SCORE || 60);
 const MAX_ALERTS = +(env.MAX_ALERTS || 5);
 const SEEN_FILE = env.SEEN_FILE || 'seen.json';
-const GOPLUS = { base: '8453', ethereum: '1', bsc: '56' };
+// Chains the safety checker is known to cover. Monad (143) is unconfirmed: if GoPlus has no data
+// for it, the alert says the safety check could not run. Robinhood, Arc and Elysium have no checker here.
+const GOPLUS = { base: '8453', ethereum: '1', bsc: '56', monad: '143' };
 
 const fmtUsd = n => {
   n = +n; if (!isFinite(n)) return '-';
@@ -104,7 +106,7 @@ async function candidates() {
     ['token-profiles/latest/v1', 'token-boosts/latest/v1', 'token-boosts/top/v1']
       .map(u => getJson('https://api.dexscreener.com/' + u).catch(() => []))
   );
-  const addrs = [...new Set(lists.flat().filter(x => CHAINS.includes(x.chainId)).map(x => x.tokenAddress))].slice(0, 120);
+  const addrs = [...new Set(lists.flat().filter(x => CHAINS.includes(x.chainId)).map(x => x.tokenAddress))].slice(0, 240);
   let pairs = [];
   for (let i = 0; i < addrs.length; i += 30) {
     const d = await getJson('https://api.dexscreener.com/latest/dex/tokens/' + addrs.slice(i, i + 30).join(','));
@@ -135,9 +137,12 @@ function saveSeen(seen) {
 
 function message(r, safety) {
   const p = r.p, pc = p.priceChange || {}, t = p.txns?.h1 || {};
-  const s = safety.ok === null
-    ? 'Safety check: COULD NOT BE RUN. Check it yourself before buying.'
-    : 'Safety check: no major red flags found (this is not a guarantee).';
+  const covered = p.chainId === 'solana' || !!GOPLUS[p.chainId];
+  const s = safety.ok !== null
+    ? 'Safety check: no major red flags found (this is not a guarantee).'
+    : covered
+      ? 'Safety check: COULD NOT BE RUN. Check it yourself before buying.'
+      : `Safety check: NOT AVAILABLE on ${p.chainId}. Check the contract yourself (owner powers, minting, locked liquidity) before buying.`;
   return [
     `New early candidate: ${p.baseToken.symbol} (${p.chainId})`,
     `Score ${r.score}/100${r.acc >= 3 ? ` · volume x${r.acc.toFixed(1)} vs 6h average` : ''}${r.late ? ' · LATE: already pumped hard' : ''}`,
